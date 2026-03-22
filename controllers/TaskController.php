@@ -1,69 +1,53 @@
 <?php
 
 require_once "models/Task.php";
+require_once "database.php";
+$db = new Database();
+$conn = $db->getConnection();
 class TaskController {
     private $tasks;
 
     public function __construct() {
-        $this->tasks = [
-            new Task(1,"Estudar PHP", false),
-            new Task(2,"Estudar Ingles", false)
-            ];
+        $database = new Database();
+        $this->conn = $database->getConnection();
     }
     public function getTasks() {
-       $result = array_map(fn($task) => $task->toArray(), $this->tasks);
-       echo json_encode($result);
+       $stmt = $this->conn->query("SELECT * FROM tasks");
+       $tasks = $stmt->fetchAll(PDO::FETCH_ASSOC);
+           echo json_encode($tasks);
     }
 
     public function getTasksById($id) {
-        foreach ($this->tasks as $task) {
-            if($task->id == $id){
-            echo json_encode($task->toArray());
-            return;
-            }
+        $stmt = $this->conn->prepare("SELECT * FROM tasks WHERE id = :id");
+        $stmt->execute([":id" => $id]);
+        $tasks = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($tasks) {
+            echo json_encode($tasks);
+        }else{
+            http_response_code(404);
+            echo json_encode(["Error" => "Task with id $id   not found"]);
         }
-        http_response_code(404);
-        echo json_encode(["error" => "Not Found"]);
     }
 
     public function createTask($input) {
-        $newTask = new Task(count($this->tasks)+1, $input['title'],$input['done']);
-        $this->tasks[] = $newTask;
-        echo json_encode($newTask->toArray());
+       $stmt = $this->conn->prepare("INSERT INTO tasks (title, done) VALUES (?,?)");
+       $stmt->execute([$input["title"], false]);
+       $id = $this->conn->lastInsertId();
+       echo json_encode(["id" => $id, "title" => $input["title"], "done" => false]);
 
     }
 
         public function updateTask($id,$input) {
-            foreach ($this->tasks as $task) {
-                if($task->id == $id){
-                    if(isset($input['title'])){
-                        $task->title = $input['title'];
-                    }
-                    if(isset($input['done'])){
-                        $task->done = $input['done'];
-                    }
-                    echo json_encode($task->toArray());
-                    return;
-                }
-            }
-        http_response_code(404);
-        echo json_encode(["ERROR" => "Task does not exist"]);
+        $stmt = $this->conn->prepare("UPDATE tasks SET title = ?, done = ? WHERE id = ?");
+        $stmt->execute([$input["title"], $input["done"], $id]);
+        echo json_encode(["id" => $id, "title" => $input["title"], "done" => false]);
         }
 
-        public function deleteTask($id) {
-        foreach($this->tasks as $index => $task) {
-            if($task->id == $id){
-                array_splice($this->tasks, $index, 1);
-                echo json_encode(["message" => "Task deleted"]);
-                return;
-            }
+        public function deleteTask($id){
+        $stmt = $this->conn->prepare("DELETE FROM tasks WHERE id = ?");
+        $stmt->execute([$id]);
+        echo json_encode(["Message" => "Task with id $id has been deleted"]);
         }
-        http_response_code(404);
-            echo json_encode(["ERROR" => "Task does not exist"]);
-        }
-
-
-
 
 }
 
